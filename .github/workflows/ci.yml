@@ -1,0 +1,59 @@
+name: Android TV
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: Build and test APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK and NDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" "ndk;27.2.12479018"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/build-tools/34.0.0" >> "$GITHUB_PATH"
+      - name: Install Kotlin and the test JSON library
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 -o kotlin.zip https://github.com/JetBrains/kotlin/releases/download/v1.9.23/kotlin-compiler-1.9.23.zip
+          curl -fsSL --retry 3 -o json.jar https://repo.maven.apache.org/maven2/org/json/json/20140107/json-20140107.jar
+          echo "93137d3aab9afa9b27cb06a824c2324195c6b6f6179d8a8653f440f5bd58be88  kotlin.zip" | sha256sum -c -
+          echo "8e5aa0a368bee60347b5a4ad861d9f68c7793f60deeea89efd449eb70d5ae622  json.jar" | sha256sum -c -
+          unzip -q kotlin.zip
+          echo "$RUNNER_TEMP/kotlinc/bin" >> "$GITHUB_PATH"
+          echo "JSON_JAR=$RUNNER_TEMP/json.jar" >> "$GITHUB_ENV"
+      - name: Build and verify the debug APK
+        run: |
+          bash build.sh
+          zipalign -c 4 build/tvos-home.apk
+          apksigner verify --verbose build/tvos-home.apk
+      - name: Check JNI, DEX, device profiles and Kotlin fallbacks
+        env:
+          JNI_EXPORTS: '1'
+        run: python3 -u tools/test/run.py
+      - name: Save the tested APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: tvos-home-debug
+          path: build/tvos-home.apk
+          if-no-files-found: error
+          retention-days: 7

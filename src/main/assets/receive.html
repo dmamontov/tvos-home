@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Отправить на Mi TV</title>
+<style>
+* {box-sizing:border-box}
+[hidden] {display:none!important}
+body {margin:0;min-height:100vh;min-height:100svh;padding:32px 16px;display:grid;place-items:center;
+  font:17px/1.4 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;color:#fbfbfd;
+  background:#283d53;isolation:isolate}
+body::before {content:"";position:fixed;inset:0;background:linear-gradient(#11172544,#09142277),url(/scene) center/cover;z-index:-1}
+main {width:min(450px,100%);min-width:0;border-radius:44px;border:1px solid #ffffff40;
+  padding:42px 36px 33px;text-align:center;background:linear-gradient(155deg,#3a4e65a8,#0c1525ce);
+  box-shadow:inset 0 1px #ffffff36,0 30px 90px #06132759;
+  -webkit-backdrop-filter:blur(32px) saturate(135%);backdrop-filter:blur(32px) saturate(135%)}
+svg {display:block;margin:0 auto;width:88px;filter:drop-shadow(0 3px 10px #274b7c55)}
+h1 {font-size:clamp(23px,6.2vw,30px);font-weight:650;letter-spacing:-.035em;line-height:1.15;margin:21px 0 10px}
+p {margin:0;color:#edf3fcdf;overflow-wrap:anywhere;text-wrap:balance}
+#help {max-width:330px;margin:auto}
+form,#send,#work {margin-top:27px}
+button,input {appearance:none;-webkit-appearance:none;display:block;margin:0 auto;
+  font:inherit;width:100%;border-radius:30px;border:0;height:54px}
+button {background:#fbfbfd;color:#171d24;cursor:pointer;font-weight:600;box-shadow:0 4px 16px #08132520}
+button:disabled {opacity:.55;cursor:default}
+:focus-visible {outline:3px solid #9ddfff;outline-offset:4px}
+input {font-size:26px;font-weight:550;letter-spacing:.35em;padding-left:.35em;text-align:center;
+  background:#07142655;color:white;font-variant-numeric:tabular-nums;border:1px solid #ffffff45;margin-bottom:12px}
+input::placeholder {color:#ffffff70}
+#info {font-size:15px;margin-top:18px;min-height:21px;color:#dae7f5}
+#info.error {color:#ffcec4}
+#info.saved {color:#adffdf}
+#file {white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-weight:600}
+#state {font-size:15px;margin:6px auto 14px}
+progress {display:block;appearance:none;width:100%;height:6px;accent-color:white}
+progress::-webkit-progress-bar {background:#ffffff26;border-radius:8px}
+progress::-webkit-progress-value {background:white;border-radius:8px}
+#stop {color:white;background:#ffffff20;margin-top:22px;height:44px}
+body.drag main {outline:3px dashed #fbfbfd;outline-offset:6px}
+@media (max-width:480px) {main{border-radius:35px;padding:34px 21px 27px}body{font-size:16px}}
+@media (max-height:510px) {body{padding:16px}main{padding-block:23px}svg{width:56px}h1{margin-top:12px}}
+@media (hover:hover) {button:hover:enabled{filter:brightness(.93)}}
+@media (prefers-reduced-motion:no-preference) {button{transition:transform .16s}button:active{transform:scale(.98)}}
+</style>
+<main>
+  <svg viewBox="0 0 88 74" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <rect x="4" y="4" width="80" height="54" rx="11" fill="#fbfbfd14"/>
+    <path d="M31 68h26M44 16v23m-10-9 10 10 10-10"/>
+  </svg>
+  <h1>Отправить на Mi TV</h1>
+  <p id="help">Введите код с экрана «Получить файлы» на телевизоре.</p>
+  <form id="pair">
+    <input id="pin" type="text" aria-label="Код с телевизора" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" required maxlength="6" placeholder="000000">
+    <button id="connect">Подключиться</button>
+  </form>
+  <section id="send" hidden>
+    <input type="file" id="picker" multiple hidden>
+    <button id="choose">Выбрать файлы</button>
+  </section>
+  <section id="work" hidden>
+    <p id="file" dir="auto"></p>
+    <p id="state" role="status"></p>
+    <progress id="bar" aria-label="Ход передачи" value="0" max="100"></progress>
+    <button id="stop" hidden>Отменить передачу</button>
+  </section>
+  <p id="info" role="status">Только в домашней сети</p>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+let pin = '', busy = false, transfer;
+const disconnected = 'Связь прервалась. Откройте «Получить файлы» на ТВ и повторите.';
+const hint = matchMedia('(pointer:fine)').matches ? 'Можно перетащить файлы в окно' : 'Папка на ТВ — «Загрузки»';
+function info(text, kind = '') {
+  $('info').className = kind;
+  $('info').textContent = text;
+}
+function mode() {
+  $('pair').hidden = !!pin;
+  $('work').hidden = !busy;
+  $('send').hidden = !pin || busy;
+  $('help').textContent = !pin ? 'Введите код с экрана «Получить файлы» на телевизоре.'
+    : busy ? 'Оставьте это окно открытым до конца передачи.'
+    : 'Подтвердите приём каждого файла на телевизоре.';
+}
+function problem(status, text) {
+  if (status === 401 || status === 429) pin = '';
+  return new Error(text || disconnected);
+}
+async function post(path, headers = {}) {
+  let reply;
+  try { reply = await fetch(path, {method:'POST', headers, redirect:'error', credentials:'omit'}); }
+  catch { throw new Error(disconnected); }
+  const text = await reply.text();
+  if (!reply.ok) throw problem(reply.status, text);
+  return text;
+}
+async function pair(code) {
+  $('connect').disabled = true;
+  info('Подключение…');
+  try {
+    if (await post('/pair/' + code) !== 'ready') throw new Error(disconnected);
+    pin = code;
+    info(hint);
+  } catch (err) { info(err.message, 'error'); }
+  finally { $('connect').disabled = false; $('pin').value = ''; mode(); }
+}
+function upload(file, ticket) {
+  return new Promise((resolve, reject) => {
+    const x = transfer = new XMLHttpRequest();
+    x.open('POST', '/save/' + ticket);
+    x.upload.onprogress = e => {
+      if (!e.lengthComputable || !e.total) return;
+      $('bar').value = 100 * e.loaded / e.total;
+      $('state').textContent = e.loaded === e.total ? 'Сохранение на ТВ…' : Math.floor($('bar').value) + ' %';
+    };
+    x.onload = () => x.status === 200 ? resolve(x.responseText) : reject(problem(x.status, x.responseText));
+    x.onerror = () => reject(new Error(disconnected));
+    x.onabort = () => reject(new Error('Передача прервана.'));
+    x.send(file);
+  });
+}
+async function send(files) {
+  if (!pin || busy || !files.length) return;
+  busy = true;
+  mode();
+  let done = 0, last;
+  try {
+    for (const file of files) {
+      $('file').textContent = file.name;
+      $('state').textContent = 'Подтвердите приём на ТВ';
+      $('bar').value = 0;
+      $('stop').hidden = true;
+      info('Файл ' + (done + 1) + ' из ' + files.length);
+      const ticket = await post('/offer/' + pin + '/' + encodeURIComponent(file.name), {'X-File-Size':String(file.size)});
+      if (!/^ok-[a-f0-9-]{36}$/.test(ticket)) throw new Error(disconnected);
+      $('state').textContent = 'Отправка…';
+      $('stop').hidden = false;
+      last = await upload(file, ticket);
+      done++;
+    }
+    info(done === 1 ? 'В «Загрузках» на ТВ — ' + last : 'Сохранено на ТВ — ' + done, 'saved');
+  } catch (error) {
+    info((done ? 'Сохранено ' + done + ' из ' + files.length + '. ' : '') + error.message, 'error');
+  } finally {
+    busy = false;
+    transfer = null;
+    mode();
+  }
+}
+$('pair').onsubmit = e => { e.preventDefault(); pair($('pin').value); };
+$('pin').oninput = e => { e.target.value = e.target.value.replace(/\D/g, ''); };
+$('choose').onclick = () => $('picker').click();
+$('picker').onchange = e => { send(Array.from(e.target.files)); e.target.value = ''; };
+$('stop').onclick = () => { if (transfer) transfer.abort(); };
+window.ondragover = e => { e.preventDefault(); if (pin && !busy) document.body.classList.add('drag'); };
+window.ondragleave = () => document.body.classList.remove('drag');
+window.ondrop = e => { e.preventDefault(); document.body.classList.remove('drag'); send(Array.from(e.dataTransfer.files)); };
+const code = location.hash.slice(1);
+if (code) history.replaceState(null, '', '/');
+if (/^\d{6}$/.test(code)) pair(code);
+</script>
+</html>

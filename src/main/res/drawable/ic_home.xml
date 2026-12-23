@@ -1,0 +1,10 @@
+<!-- Modified by dmamontov for tvOS Home. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="384" android:viewportHeight="384">
+    <path android:fillColor="#FF172932"
+        android:pathData="M128 0 H256 C349 0 384 35 384 128 V256 C384 349 349 384 256 384 H128 C35 384 0 349 0 256 V128 C0 35 35 0 128 0Z" />
+    <group android:translateX="64" android:translateY="64">
+        <path android:fillColor="#FFF8F9FC" android:pathData="@string/home_tiles" />
+    </group>
+</vector>

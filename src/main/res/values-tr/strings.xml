@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Modified by dmamontov for tvOS Home. -->
+<resources>
+    <string name="power_service_desc">tvOS Home uygulamasının kumanda düğmelerini yeniden eşlemesini, Denetim Paneli katmanını herhangi bir uygulamanın üzerinde açmasını, TV\'yi uykuya almasını ve arka plan uygulamalarını kapatmasını sağlar.</string>
+</resources>

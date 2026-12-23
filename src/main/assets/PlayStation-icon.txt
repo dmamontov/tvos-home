@@ -1,0 +1,9 @@
+PlayStation icon from Font Awesome Free 6 by Fonticons, Inc.
+https://fontawesome.com/icons/playstation?f=brands&s=solid
+https://github.com/FortAwesome/Font-Awesome/blob/6.x/js-packages/%40fortawesome/free-brands-svg-icons/faPlaystation.js
+Licensed under Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+The original path was converted to an Android vector, rendered in white and
+placed over a blue background. PlayStation is a trademark of Sony Interactive
+Entertainment Inc. This shortcut selects a user-configured HDMI input.
